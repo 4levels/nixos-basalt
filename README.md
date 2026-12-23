@@ -56,11 +56,12 @@ Without the module, `nix run github:fortesoft-co/nixos-basalt -- serve --config 
 ## How it works
 
 - **Package.** The release archive's binaries, patched with
-  autoPatchelf against nixpkgs' cudart and cuBLAS and the driver's
-  library path. Basalt's Python server sits beside them; a nix-built
-  interpreter with its requirements is linked in as the tree's
-  `.venv`, where `basalt serve` looks for one. FFmpeg's libraries are
-  on the library path for video input (`withVideo`, on by default).
+  autoPatchelf against nixpkgs' libstdc++; the CUDA runtime is linked
+  into them, and cuBLAS 13 and the driver's libraries are on the
+  loader path, FFmpeg's beside them for video input (`withVideo`, on
+  by default). Basalt's Python server sits beside them; a nix-built
+  interpreter with its dependencies is linked in as the tree's
+  `.venv`, where `basalt serve` looks for one.
 - **Service.** A sandboxed `DynamicUser` unit, shaped after nixpkgs'
   `services.llama-cpp`: state and engine logs under
   `/var/lib/basalt`, unlimited locked memory for the RAM tiers, the API

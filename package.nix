@@ -1,7 +1,8 @@
 # Basalt from its prebuilt Linux release archive: the engine binaries
-# patched against nixpkgs' CUDA 13 runtime, and the Python server
-# beside them with a nix-built interpreter as its `.venv` (where
-# `basalt serve` looks for one: `.venv/bin/python` in its own tree).
+# (the CUDA runtime linked into them, cuBLAS loaded at run time)
+# patched against nixpkgs' libstdc++, and the Python server beside
+# them with a nix-built interpreter as its `.venv` (where `basalt
+# serve` looks for one: `.venv/bin/python` in its own tree).
 #
 # The archive is built for Blackwell (sm_120); it needs an NVIDIA
 # driver of the R580 branch or newer.
@@ -23,7 +24,7 @@
 let
   python = python3.withPackages (
     ps: with ps; [
-      # requirements.txt of the release
+      # the dependencies of the release's pyproject.toml
       numpy
       jinja2
       markupsafe
@@ -36,18 +37,22 @@ let
     ]
   );
 
-  # Libraries the engine and the server load at run time: the driver's
-  # (NVML for /metrics) and, with video, FFmpeg's.
-  runtimeLibraryPath =
-    lib.makeLibraryPath (lib.optional withVideo ffmpeg.lib) + ":${addDriverRunpath.driverLink}/lib";
+  # Libraries the engine and the server load at run time: cuBLAS (the
+  # engine dlopens it; the CUDA runtime is linked into the binaries),
+  # the driver's (NVML for /metrics) and, with video, FFmpeg's.
+  runtimeLibraryPath = lib.makeLibraryPath (
+    [ (lib.getLib cudaPackages_13.libcublas) ]
+    ++ lib.optional withVideo ffmpeg.lib
+    ++ [ addDriverRunpath.driverLink ]
+  );
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "basalt";
-  version = "0.7.3";
+  version = "0.10.0";
 
   src = fetchurl {
     url = "https://github.com/jesdga95/basalt/releases/download/v${finalAttrs.version}/basalt-v${finalAttrs.version}-linux-x64.tar.gz";
-    hash = "sha256-gAOVplIBV+Agltk5dUjo2g9JIHfhO0yPvECWWRMoUqM=";
+    hash = "sha256-l3BiDakn0ctubT4KUjXwTzzRLUlFeug3Bg3tCDMlE5I=";
   };
 
   nativeBuildInputs = [
@@ -56,10 +61,10 @@ stdenv.mkDerivation (finalAttrs: {
     makeWrapper
   ];
 
+  # The binaries' CUDA runtime is linked into them; nothing links a
+  # CUDA library, so only libstdc++ is patched in.
   buildInputs = [
     stdenv.cc.cc.lib
-    cudaPackages_13.cuda_cudart
-    cudaPackages_13.libcublas
   ];
 
   dontConfigure = true;
@@ -70,7 +75,7 @@ stdenv.mkDerivation (finalAttrs: {
 
     tree=$out/share/basalt
     mkdir -p $tree $out/bin
-    cp -r bin serve tools data requirements.txt $tree/
+    cp -r bin serve tools data pyproject.toml uv.lock $tree/
     mkdir -p $out/share/doc/basalt
     cp -r docs README.md LICENSE THIRD_PARTY_LICENSES $out/share/doc/basalt/
 
@@ -79,7 +84,7 @@ stdenv.mkDerivation (finalAttrs: {
 
     # Wrappers exec the binaries in place, so each still finds its
     # tree (serve/, data/, .venv) from /proc/self/exe.
-    for b in basalt basalt-bench basalt-probe basalt-vision; do
+    for b in basalt basalt-bench basalt-device basalt-vision; do
       makeWrapper $tree/bin/$b $out/bin/$b \
         --suffix LD_LIBRARY_PATH : ${runtimeLibraryPath}
     done

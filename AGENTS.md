@@ -22,8 +22,9 @@ commit it, never reference it from tracked files.
 
 ```
 flake.nix        packages.basalt (unfree nixpkgs), nixosModules.basalt
-package.nix      the release archive, autoPatchelf'd against CUDA 13;
-                 the nix Python env linked in as the tree's .venv
+package.nix      the release archive, autoPatchelf'd against
+                 nixpkgs' libstdc++, cuBLAS on the loader path; the
+                 nix Python env linked in as the tree's .venv
 module.nix       services.basalt: settings → basalt_config.json, the unit
 tests/eval.sh    option surface, rendered settings, unit wiring, and
                  configs that must fail
@@ -42,8 +43,9 @@ tests/eval.sh    option surface, rendered settings, unit wiring, and
 ## Bumping Basalt
 
 Set `version` in package.nix, take the new archive's sha256 from the
-release's asset digest, and diff its `requirements.txt` against the
-Python env. Then build and run `basalt serve --mock-engine` once.
+release's asset digest (the `release.json` asset carries them), and
+diff its `pyproject.toml` dependencies against the Python env. Then
+build and run `basalt serve --mock-engine` once.
 
 ## Testing
 
